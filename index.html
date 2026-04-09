@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UNO Ultimate - 2 Players</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        :root {
+            --uno-red: #eb4d4b;
+            --uno-blue: #4834d4;
+            --uno-green: #6ab04c;
+            --uno-yellow: #f9ca24;
+            --uno-black: #222;
+            --uno-gold: #f1c40f;
+        }
+
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background: radial-gradient(circle, #2c3e50 0%, #000000 100%);
+            color: white;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        #game-container {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-around;
+            align-items: center;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        /* Design das Cartas */
+        .card {
+            width: 80px;
+            height: 120px;
+            border-radius: 12px;
+            border: 4px solid white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            user-select: none;
+            flex-shrink: 0;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.4);
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            background-color: white;
+        }
+
+        /* Costas da Carta (Ocultação Total) */
+        .card.back {
+            background: #000 !important;
+            border-color: #333;
+            cursor: default;
+        }
+
+        .card.back::after {
+            content: 'UNO';
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background-color: #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 1.2rem;
+            color: #eb4d4b;
+            border-radius: 8px;
+            transform: rotate(-20deg);
+            z-index: 10;
+        }
+
+        /* Frente da Carta */
+        .card-inner {
+            width: 90%;
+            height: 90%;
+            border-radius: 50% 20%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 2.5rem;
+            font-weight: 900;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+            background: rgba(255,255,255,0.1);
+        }
+
+        .card.red { background-color: var(--uno-red); }
+        .card.blue { background-color: var(--uno-blue); }
+        .card.green { background-color: var(--uno-green); }
+        .card.yellow { background-color: var(--uno-yellow); }
+        .card.wild { background-color: var(--uno-black); }
+
+        /* Mãos dos Jogadores */
+        .hand {
+            display: flex;
+            gap: -15px; /* Efeito de leque */
+            padding: 20px;
+            min-height: 150px;
+            max-width: 90vw;
+            overflow-x: auto;
+            border: 2px dashed rgba(255,255,255,0.1);
+            border-radius: 20px;
+        }
+
+        .card:hover:not(.back) {
+            transform: translateY(-20px) scale(1.1);
+            z-index: 100;
+        }
+
+        /* Centro do Jogo */
+        #center-area {
+            display: flex;
+            gap: 60px;
+            align-items: center;
+        }
+
+        .deck-pile {
+            background: #000;
+            border: 4px solid var(--uno-gold);
+            cursor: pointer;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(241, 196, 15, 0.4); }
+            70% { box-shadow: 0 0 0 15px rgba(241, 196, 15, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(241, 196, 15, 0); }
+        }
+
+        /* Controles */
+        .btn-action {
+            padding: 12px 24px;
+            background: var(--uno-gold);
+            color: black;
+            border: none;
+            border-radius: 30px;
+            font-weight: bold;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            box-shadow: 0 4px 0 #b7950b;
+        }
+
+        .btn-action:active { transform: translateY(2px); box-shadow: none; }
+        .btn-action:disabled { background: #555; box-shadow: none; cursor: not-allowed; opacity: 0.5; }
+
+        #wild-picker {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: #fff;
+            padding: 30px;
+            border-radius: 20px;
+            z-index: 1000;
+            box-shadow: 0 0 100px rgba(0,0,0,0.9);
+            text-align: center;
+        }
+
+        .color-btn { width: 70px; height: 70px; border: none; border-radius: 50%; cursor: pointer; margin: 10px; transition: 0.2s; }
+        .color-btn:hover { transform: scale(1.1); }
+
+        .status-banner {
+            font-size: 1.5rem;
+            background: rgba(255,255,255,0.1);
+            padding: 10px 40px;
+            border-radius: 50px;
+            color: var(--uno-gold);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div style="text-align:center">
+            <button class="btn-action" id="btn-p2" onclick="toggleReveal(2)">Revelar Cartas</button>
+            <div id="hand-p2" class="hand"></div>
+        </div>
+
+        <div class="status-banner" id="status-msg">Carregando Deck...</div>
+
+        <div id="center-area">
+            <div onclick="drawFromDeck()" class="card back deck-pile"></div>
+            <div id="discard-pile"></div>
+        </div>
+
+        <div style="text-align:center">
+            <div id="hand-p1" class="hand"></div>
+            <button class="btn-action" id="btn-p1" onclick="toggleReveal(1)">Revelar Cartas</button>
+        </div>
+    </div>
+
+    <div id="wild-picker">
+        <h3 style="color: black; margin-bottom:20px">Escolha a cor dominante:</h3>
+        <button class="color-btn" style="background: var(--uno-red)" onclick="selectColor('red')"></button>
+        <button class="color-btn" style="background: var(--uno-blue)" onclick="selectColor('blue')"></button>
+        <button class="color-btn" style="background: var(--uno-green)" onclick="selectColor('green')"></button>
+        <button class="color-btn" style="background: var(--uno-yellow)" onclick="selectColor('yellow')"></button>
+    </div>
+
+    <script>
+        let deck = [], discardPile = [], p1Hand = [], p2Hand = [];
+        let currentPlayer = 1, isRevealed = false, pendingWild = null;
+
+        // Gerador de Deck Profissional
+        function buildDeck() {
+            const colors = ['red', 'blue', 'green', 'yellow'];
+            const values = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'S', 'R', '+2'];
+            let newDeck = [];
+
+            colors.forEach(c => {
+                values.forEach(v => {
+                    newDeck.push({ color: c, value: v });
+                    if (v !== '0') newDeck.push({ color: c, value: v });
+                });
+            });
+            for (let i = 0; i < 4; i++) {
+                newDeck.push({ color: 'wild', value: 'W' });
+                newDeck.push({ color: 'wild', value: '+4' });
+            }
+            return shuffle(newDeck);
+        }
+
+        // Algoritmo Fisher-Yates para embaralho perfeito
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        function init() {
+            deck = buildDeck();
+            for (let i = 0; i < 7; i++) {
+                p1Hand.push(deck.pop());
+                p2Hand.push(deck.pop());
+            }
+            let start = deck.pop();
+            while(start.color === 'wild') { deck.unshift(start); start = deck.pop(); }
+            discardPile.push(start);
+            render();
+        }
+
+        function createCardDOM(card, hidden) {
+            const div = document.createElement('div');
+            if (hidden) {
+                div.className = 'card back';
+            } else {
+                div.className = `card ${card.color}`;
+                div.innerHTML = `<div class="card-inner">${card.value}</div>`;
+            }
+            return div;
+        }
+
+        function render() {
+            const h1 = document.getElementById('hand-p1');
+            const h2 = document.getElementById('hand-p2');
+            const dp = document.getElementById('discard-pile');
+
+            h1.innerHTML = ''; h2.innerHTML = ''; dp.innerHTML = '';
+
+            p1Hand.forEach((card, i) => {
+                const el = createCardDOM(card, !(currentPlayer === 1 && isRevealed));
+                if (currentPlayer === 1 && isRevealed) el.onclick = () => play(1, i);
+                h1.appendChild(el);
+            });
+
+            p2Hand.forEach((card, i) => {
+                const el = createCardDOM(card, !(currentPlayer === 2 && isRevealed));
+                if (currentPlayer === 2 && isRevealed) el.onclick = () => play(2, i);
+                h2.appendChild(el);
+            });
+
+            dp.appendChild(createCardDOM(discardPile[discardPile.length - 1], false));
+
+            document.getElementById('btn-p1').disabled = (currentPlayer !== 1);
+            document.getElementById('btn-p2').disabled = (currentPlayer !== 2);
+            document.getElementById('btn-p1').textContent = isRevealed && currentPlayer === 1 ? 'Esconder' : 'Ver Cartas';
+            document.getElementById('btn-p2').textContent = isRevealed && currentPlayer === 2 ? 'Esconder' : 'Ver Cartas';
+            
+            const msg = document.getElementById('status-msg');
+            msg.textContent = `Vez de: JOGADOR ${currentPlayer}`;
+            msg.style.color = currentPlayer === 1 ? 'var(--uno-blue)' : 'var(--uno-red)';
+        }
+
+        function toggleReveal(p) {
+            if (p === currentPlayer) {
+                isRevealed = !isRevealed;
+                render();
+            }
+        }
+
+        function play(p, idx) {
+            const hand = p === 1 ? p1Hand : p2Hand;
+            const card = hand[idx];
+            const top = discardPile[discardPile.length - 1];
+
+            if (card.color === 'wild' || card.color === top.color || card.value === top.value) {
+                hand.splice(idx, 1);
+                isRevealed = false;
+
+                if (card.color === 'wild') {
+                    pendingWild = card;
+                    document.getElementById('wild-picker').style.display = 'block';
+                    return;
+                }
+
+                handleEffect(card);
+                discardPile.push(card);
+                if (checkWinner(p)) return;
+                next();
+            }
+        }
+
+        function handleEffect(card) {
+            const opp = currentPlayer === 1 ? p2Hand : p1Hand;
+            if (card.value === '+2') {
+                for(let i=0; i<2; i++) pullFromDeck(opp);
+                currentPlayer = currentPlayer === 1 ? 2 : 1; 
+            } else if (card.value === 'S' || card.value === 'R') {
+                currentPlayer = currentPlayer === 1 ? 2 : 1;
+            }
+        }
+
+        function drawFromDeck() {
+            if (!isRevealed) return;
+            const hand = currentPlayer === 1 ? p1Hand : p2Hand;
+            pullFromDeck(hand);
+            isRevealed = false;
+            next();
+        }
+
+        function pullFromDeck(targetHand) {
+            if (deck.length === 0) {
+                const currentTop = discardPile.pop();
+                deck = shuffle([...discardPile]);
+                discardPile = [currentTop];
+                console.log("Monte reembaralhado!");
+            }
+            targetHand.push(deck.pop());
+        }
+
+        function selectColor(c) {
+            pendingWild.color = c;
+            if (pendingWild.value === '+4') {
+                const opp = currentPlayer === 1 ? p2Hand : p1Hand;
+                for(let i=0; i<4; i++) pullFromDeck(opp);
+            }
+            discardPile.push(pendingWild);
+            document.getElementById('wild-picker').style.display = 'none';
+            pendingWild = null;
+            next();
+        }
+
+        function next() {
+            currentPlayer = currentPlayer === 1 ? 2 : 1;
+            isRevealed = false;
+            render();
+        }
+
+        function checkWinner(p) {
+            const hand = p === 1 ? p1Hand : p2Hand;
+            if (hand.length === 0) {
+                confetti({ particleCount: 300, spread: 100, origin: { y: 0.6 } });
+                alert(`PARABÉNS! O JOGADOR ${p} VENCEU!`);
+                location.reload();
+                return true;
+            }
+            return false;
+        }
+
+        init();
+    </script>
+</body>
+</html>
